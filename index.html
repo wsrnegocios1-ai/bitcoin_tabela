@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Preço BTC + Matrix + Gráfico + Trades Separados</title>
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%;
+    background: black;
+    font-family: monospace, monospace;
+    color: #00ff00;
+    user-select: none;
+    overflow-y: auto; /* scroll vertical para o body */
+    transition: background 0.3s ease, color 0.3s ease;
+  }
+
+  /* Modo claro */
+  body.light {
+    background: white;
+    color: #004400;
+  }
+  body.light #price {
+    color: #006600;
+    background: rgba(255,255,255,0.9);
+    text-shadow: none;
+  }
+  body.light #highLow {
+    color: #004400;
+    background: rgba(255,255,255,0.8);
+    text-shadow: none;
+  }
+  body.light .chart-wrap {
+    background: rgba(255,255,255,0.9);
+    box-shadow: 0 0 12px rgba(0, 128, 0, 0.1);
+  }
+  body.light .tradeTableWrap {
+    background: rgba(255,255,255,0.9);
+    box-shadow: 0 0 12px rgba(0, 128, 0, 0.1);
+  }
+  body.light thead th {
+    background: rgba(240, 255, 240, 0.9);
+    color: #004400;
+    border-bottom: 2px solid #00aa00;
+  }
+  body.light tbody td {
+    border-bottom: 1px solid rgba(0, 128, 0, 0.2);
+    color: #004400;
+  }
+  body.light .buy {
+    color: #008800;
+  }
+  body.light .sell {
+    color: #cc4444;
+  }
+
+  #matrix {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
+    pointer-events: none;
+    background: black;
+    transition: background 0.3s ease;
+  }
+  body.light #matrix {
+    background: white;
+  }
+
+  .content {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    user-select: text;
+  }
+
+  #price {
+    font-size: 3.2rem;
+    letter-spacing: 0.18em;
+    text-align: center;
+    text-shadow: 0 0 5px #00ff00, 0 0 15px #00ff00;
+    color: #b6ffb6;
+    background: rgba(0,0,0,0.45);
+    padding: 10px 18px;
+    border-radius: 8px;
+  }
+  #price::after {
+    content: '|';
+    animation: blink 1s steps(2) infinite;
+    margin-left: 6px;
+  }
+  @keyframes blink { 0%,50%{opacity:1} 51%,100%{opacity:0} }
+
+  #highLow {
+    display: flex;
+    justify-content: center;
+    gap: 40px;
+    font-size: 1.5rem;
+    color: #aaffaa;
+    text-shadow: 0 0 3px #00ff00, 0 0 8px #00ff00;
+    background: rgba(0,0,0,0.35);
+    padding: 8px 14px;
+    border-radius: 6px;
+  }
+
+  #highLow p {
+    margin: 0;
+  }
+
+  .chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 280px;
+    background: rgba(0,0,0,0.45);
+    padding: 12px;
+    border-radius: 10px;
+    box-shadow: 0 0 12px rgba(0,255,0,0.06);
+  }
+
+  canvas#priceChart {
+    width: 100% !important;
+    height: 100% !important;
+    background: transparent;
+    display: block;
+  }
+
+  /* Trades container lado a lado */
+  #tradesContainer {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .tradeTableWrap {
+    flex: 1 1 480px;
+    background: rgba(0,0,0,0.45);
+    border-radius: 10px;
+    box-shadow: 0 0 12px rgba(0,255,0,0.06);
+    max-height: 320px;
+    overflow-y: auto;
+
+    /* ESCONDER SCROLLBAR - mas permitir scroll */
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none;  /* IE 10+ */
+  }
+  .tradeTableWrap::-webkit-scrollbar {
+    width: 0 !important;
+    height: 0 !important;
+  }
+
+  .tradeTableWrap h2 {
+    margin: 8px 12px;
+    font-weight: 700;
+    font-size: 1.3rem;
+    color: #b6ffb6;
+    text-align: center;
+    text-shadow: 0 0 3px #00ff00;
+    user-select: text;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+
+  thead th {
+    padding: 8px 10px;
+    border-bottom: 2px solid #00ff00;
+    text-align: center;
+    color: #b6ffb6;
+    position: sticky;
+    top: 0;
+    background: rgba(0,0,0,0.7);
+    user-select: text;
+  }
+
+  tbody td {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(0,255,0,0.12);
+    text-align: center;
+    user-select: text;
+  }
+
+  /* Verde para compra, vermelho para venda */
+  .buy {
+    color: #8cff9a;
+  }
+  .sell {
+    color: #ff9a9a;
+  }
+
+  /* Responsivo */
+  @media (max-width: 960px) {
+    #tradesContainer {
+      flex-direction: column;
+    }
+    .tradeTableWrap {
+      max-height: 260px;
+    }
+  }
+
+  @media (min-width: 1200px) {
+    #price { font-size: 4rem; }
+  }
+
+  /* Botão modo claro/escuro */
+  #toggleThemeBtn {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 9999;
+    background: rgba(0,0,0,0.6);
+    color: #00ff00;
+    border: 2px solid #00ff00;
+    border-radius: 6px;
+    font-family: monospace, monospace;
+    font-size: 1rem;
+    padding: 8px 14px;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+  }
+  #toggleThemeBtn:hover, #toggleThemeBtn:focus {
+    background: #00ff00;
+    color: black;
+    outline: none;
+  }
+  body.light #toggleThemeBtn {
+    background: rgba(0,128,0,0.15);
+    color: #004400;
+    border-color: #004400;
+  }
+  body.light #toggleThemeBtn:hover, body.light #toggleThemeBtn:focus {
+    background: #004400;
+    color: white;
+  }
+</style>
+</head>
+<body>
+
+<button id="toggleThemeBtn" aria-label="Alternar modo claro e escuro">Modo Claro</button>
+
+<canvas id="matrix" aria-hidden="true"></canvas>
+
+<div class="content" aria-live="polite">
+  <div id="price" role="heading" aria-level="1">Carregando...</div>
+
+  <div id="highLow" role="region" aria-label="Máximo e mínimo do dia">
+    <p id="high">Máximo Hoje: --</p>
+    <p id="low">Mínimo Hoje: --</p>
+  </div>
+
+  <div class="chart-wrap" role="region" aria-label="Gráfico do preço do Bitcoin em reais">
+    <canvas id="priceChart" role="img" aria-label="Gráfico do preço do Bitcoin em reais"></canvas>
+  </div>
+
+  <div id="tradesContainer" role="region" aria-label="Histórico de compras e vendas separadas">
+    <div class="tradeTableWrap" id="buyTradesWrap">
+      <h2>Compras (Bids)</h2>
+      <table aria-describedby="buyTradesWrap">
+        <thead>
+          <tr>
+            <th>Preço (BRL)</th>
+            <th>Quantidade (BTC)</th>
+            <th>Valor (BRL)</th>
+            <th>Hora</th>
+          </tr>
+        </thead>
+        <tbody id="buyTradesBody">
+          <tr><td colspan="4" style="text-align:center; padding: 12px;">Carregando compras...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="tradeTableWrap" id="sellTradesWrap">
+      <h2>Vendas (Asks)</h2>
+      <table aria-describedby="sellTradesWrap">
+        <thead>
+          <tr>
+            <th>Preço (BRL)</th>
+            <th>Quantidade (BTC)</th>
+            <th>Valor (BRL)</th>
+            <th>Hora</th>
+          </tr>
+        </thead>
+        <tbody id="sellTradesBody">
+          <tr><td colspan="4" style="text-align:center; padding: 12px;">Carregando vendas...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+  // MATRIX EFFECT
+  const canvas = document.getElementById('matrix');
+  const ctx = canvas.getContext('2d');
+  let width, height;
+  const fontSize = 18;
+  let columns;
+  let drops;
+
+  function resizeMatrix() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    columns = Math.floor(width / fontSize);
+    drops = Array(columns).fill(1);
+  }
+
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*()*&^%';
+
+  function drawMatrix() {
+    ctx.fillStyle = document.body.classList.contains('light') ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = document.body.classList.contains('light') ? '#004400' : '#00ff00';
+    ctx.font = fontSize + 'px monospace';
+    for (let i = 0; i < drops.length; i++) {
+      const text = letters.charAt(Math.floor(Math.random() * letters.length));
+      ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+      if (drops[i] * fontSize > height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }
+
+  function matrixLoop() {
+    drawMatrix();
+    requestAnimationFrame(matrixLoop);
+  }
+
+  resizeMatrix();
+  matrixLoop();
+  window.addEventListener('resize', resizeMatrix);
+
+  // PRICE FETCH + CHART
+  const priceEl = document.getElementById('price');
+  const chartCanvas = document.getElementById('priceChart');
+  const chartCtx = chartCanvas.getContext('2d');
+
+  const maxPoints = 60;
+
+  const chartData = {
+    labels: [],
+    datasets: [{
+      label: 'BTC/BRL',
+      data: [],
+      borderColor: '#00ff77',
+      backgroundColor: 'rgba(0,255,119,0.06)',
+      pointRadius: 0,
+      borderWidth: 2,
+      tension: 0.18,
+      fill: true
+    }]
+  };
+
+  const insideBoxPlugin = {
+    id: 'insideBoxPlugin',
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea } = chart;
+      if (!chartData.datasets[0].data.length) return;
+
+      const last = chartData.datasets[0].data[chartData.datasets[0].data.length - 1];
+      const prev = chartData.datasets[0].data.length > 1 ? chartData.datasets[0].data[chartData.datasets[0].data.length - 2] : last;
+      const variation = prev === 0 ? 0 : ((last - prev) / prev) * 100;
+
+      const boxW = Math.min(320, chartArea.width * 0.28);
+      const boxH = 72;
+      const padding = 10;
+      const x = chartArea.right - boxW - padding;
+      const y = chartArea.top + padding;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 12;
+      const bgColor = document.body.classList.contains('light') 
+        ? (variation > 0 ? 'rgba(200,255,200,0.8)' : variation < 0 ? 'rgba(255,180,180,0.8)' : 'rgba(240,240,240,0.8)')
+        : (variation > 0 ? 'rgba(0,60,0,0.78)' : variation < 0 ? 'rgba(60,0,0,0.78)' : 'rgba(0,0,0,0.72)');
+      ctx.fillStyle = bgColor;
+      roundRect(ctx, x, y, boxW, boxH, 8, true, false);
+      ctx.lineWidth = 2;
+      const strokeColor = document.body.classList.contains('light') 
+        ? (variation > 0 ? 'rgba(0,128,0,0.9)' : variation < 0 ? 'rgba(180,50,50,0.9)' : 'rgba(100,100,100,0.2)')
+        : (variation > 0 ? 'rgba(0,255,119,0.9)' : variation < 0 ? 'rgba(255,80,80,0.9)' : 'rgba(180,180,180,0.2)');
+      ctx.strokeStyle = strokeColor;
+      roundRect(ctx, x, y, boxW, boxH, 8, false, true);
+
+      ctx.fillStyle = document.body.classList.contains('light') ? '#004400' : '#b6ffb6';
+      ctx.font = `${Math.max(12, boxH * 0.22)}px monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('Último (BTC/BRL)', x + 12, y + 8);
+
+      const priceStr = last.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
+      ctx.font = `${Math.max(14, boxH * 0.32)}px monospace`;
+      ctx.fillStyle = document.body.classList.contains('light') ? '#006600' : '#eaffd6';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(priceStr, x + 12, y + boxH - 10);
+
+      const varStr = (variation >= 0 ? '+' : '') + variation.toFixed(2) + '%';
+      ctx.font = `${Math.max(12, boxH * 0.22)}px monospace`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = variation > 0 ? (document.body.classList.contains('light') ? '#008800' : '#8cff9a') : variation < 0 ? (document.body.classList.contains('light') ? '#cc4444' : '#ff9a9a') : (document.body.classList.contains('light') ? '#555555' : '#cccccc');
+      ctx.fillText(varStr, x + boxW - 12, y + 8);
+
+      ctx.restore();
+    }
+  };
+
+  function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+    if (typeof r === 'undefined') r = 5;
+    if (typeof r === 'number') r = { tl: r, tr: r, br: r, bl: r };
+    ctx.beginPath();
+    ctx.moveTo(x + r.tl, y);
+    ctx.lineTo(x + w - r.tr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+    ctx.lineTo(x + w, y + h - r.br);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+    ctx.lineTo(x + r.bl, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+    ctx.lineTo(x, y + r.tl);
+    ctx.quadraticCurveTo(x, y, x + r.tl, y);
+    ctx.closePath();
+    if (fill) ctx.fill();
+    if (stroke) ctx.stroke();
+  }
+
+  const priceChart = new Chart(chartCtx, {
+    type: 'line',
+    data: chartData,
+    options: {
+      animation: { duration: 0 },
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { display: true, ticks: { color: '#9ef0a8', maxRotation: 0 }, grid: { color: 'rgba(0,255,0,0.06)' } },
+        y: {
+          display: true,
+          ticks: {
+            color: '#9ef0a8',
+            callback: (value) => (Number(value).toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits:2}))
+          },
+          grid: { color: 'rgba(0,255,0,0.06)' }
+        }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#012a00',
+          titleColor: '#b6ffb6',
+          bodyColor: '#b6ffb6',
+          callbacks: {
+            label: (context) => {
+              const v = Number(context.parsed.y).toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits:2});
+              return `Preço: ${v}`;
+            }
+          }
+        }
+      }
+    },
+    plugins: [insideBoxPlugin]
+  });
+
+  function nowLabel() { return new Date().toLocaleTimeString('pt-BR'); }
+
+  // Atualiza histórico separado de compras e vendas
+  async function updateTradesSeparated() {
+    try {
+      const res = await fetch('https://api.binance.com/api/v3/trades?symbol=BTCBRL&limit=40');
+      if (!res.ok) throw new Error('Erro na resposta trades');
+      const trades = await res.json();
+
+      // Separar em compras e vendas
+      const buys = trades.filter(t => !t.isBuyerMaker); // compra
+      const sells = trades.filter(t => t.isBuyerMaker); // venda
+
+      // Função para montar linhas HTML
+      function createRows(tradesArr, type) {
+        return tradesArr.map(trade => {
+          const priceBRL = Number(trade.price).toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits: 2});
+          const qtyBTC = Number(trade.qty).toFixed(6);
+          const valueBRL = (Number(trade.price) * Number(trade.qty)).toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits: 2});
+          const time = new Date(trade.time).toLocaleTimeString('pt-BR');
+          return `<tr class="${type}">
+            <td>${priceBRL}</td>
+            <td>${qtyBTC}</td>
+            <td>${valueBRL}</td>
+            <td>${time}</td>
+          </tr>`;
+        }).join('');
+      }
+
+      document.getElementById('buyTradesBody').innerHTML = buys.length > 0 ? createRows(buys, 'buy') : `<tr><td colspan="4" style="text-align:center; padding:12px;">Sem compras recentes</td></tr>`;
+      document.getElementById('sellTradesBody').innerHTML = sells.length > 0 ? createRows(sells, 'sell') : `<tr><td colspan="4" style="text-align:center; padding:12px;">Sem vendas recentes</td></tr>`;
+
+    } catch (e) {
+      console.error(e);
+      document.getElementById('buyTradesBody').innerHTML = `<tr><td colspan="4" style="text-align:center; padding:12px;">Erro ao carregar compras</td></tr>`;
+      document.getElementById('sellTradesBody').innerHTML = `<tr><td colspan="4" style="text-align:center; padding:12px;">Erro ao carregar vendas</td></tr>`;
+    }
+  }
+
+  // Busca preço e atualiza gráfico + máximo e mínimo reais da Binance + título da página
+  async function fetchPriceAndUpdate() {
+    try {
+      // Preço atual
+      const resPrice = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCBRL');
+      if (!resPrice.ok) throw new Error('Erro na resposta do preço');
+      const dataPrice = await resPrice.json();
+      if (!dataPrice.price) throw new Error('Sem preço');
+
+      const preco = Number(dataPrice.price);
+
+      // Dados 24h
+      const res24h = await fetch('https://api.binance.com/api/v3/ticker/24hr?symbol=BTCBRL');
+      if (!res24h.ok) throw new Error('Erro na resposta 24h');
+      const data24h = await res24h.json();
+
+      const highPrice = Number(data24h.highPrice);
+      const lowPrice = Number(data24h.lowPrice);
+
+      // Atualiza textos
+      priceEl.textContent = preco.toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits:2});
+      document.getElementById('high').textContent = 'Máximo Hoje: ' + highPrice.toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits:2});
+      document.getElementById('low').textContent = 'Mínimo Hoje: ' + lowPrice.toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits:2});
+
+      // Atualiza título da página com o preço atual
+      document.title = `BTC/BRL - ${preco.toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits:2})}`;
+
+      // Atualiza gráfico
+      chartData.labels.push(nowLabel());
+      chartData.datasets[0].data.push(preco);
+      if (chartData.labels.length > maxPoints) {
+        chartData.labels.shift();
+        chartData.datasets[0].data.shift();
+      }
+      priceChart.update('none');
+
+      // Atualiza trades separados - aqui no mesmo intervalo
+      await updateTradesSeparated();
+
+    } catch (e) {
+      priceEl.textContent = 'Erro na requisição';
+      document.getElementById('high').textContent = 'Máximo Hoje: --';
+      document.getElementById('low').textContent = 'Mínimo Hoje: --';
+      document.title = 'Preço BTC + Matrix + Gráfico + Trades Separados';
+      console.error(e);
+    }
+  }
+
+  // Inicial e loop a cada 500ms
+  fetchPriceAndUpdate();
+  setInterval(fetchPriceAndUpdate, 500);
+
+  // Modo claro/escuro toggle
+  const toggleBtn = document.getElementById('toggleThemeBtn');
+
+  // Carregar preferência do localStorage (se existir)
+  function loadTheme() {
+    const theme = localStorage.getItem('theme');
+    if (theme === 'light') {
+      document.body.classList.add('light');
+      toggleBtn.textContent = 'Modo Escuro';
+    } else {
+      document.body.classList.remove('light');
+      toggleBtn.textContent = 'Modo Claro';
+    }
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    document.body.classList.toggle('light');
+    const isLight = document.body.classList.contains('light');
+    toggleBtn.textContent = isLight ? 'Modo Escuro' : 'Modo Claro';
+    localStorage.setItem('theme', isLight ? 'light' : 'dark');
+  });
+
+  loadTheme();
+
+</script>
+</body>
+</html>
